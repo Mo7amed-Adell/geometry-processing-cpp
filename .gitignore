@@ -1,0 +1,35 @@
+# Build output
+build/
+out/
+x64/
+Debug/
+Release/
+external/
+
+# Visual Studio
+.vs/
+*.suo
+*.sdf
+*.opensdf
+
+# Visual Studio generated project files
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.sln
+
+# Compiled binaries and intermediate files
+*.exe
+*.obj
+*.pdb
+*.ilk
+*.lib
+*.dll
+*.exp
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+install_manifest.txt
