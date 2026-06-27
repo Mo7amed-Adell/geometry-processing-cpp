@@ -202,6 +202,6 @@ int main(int argc, char** argv)
         << "\n";
 
     std::cout << "\nDone.\n";
-    return 0;
     system("pause");
+    return 0;
 }

@@ -1,77 +1,137 @@
-# Mesh Project
+A geometry processing engine built from scratch in C++ implementing core mesh data structures, differential geometry algorithms, spatial acceleration structures, and a mesh repair pipeline.
 
-This is a C++ mesh processing project. The main goal of the project is to load triangle meshes, build useful mesh data structures, and run geometry processing operations on them.
+Built as a portfolio project targeting industrial 3D geometry processing 
 
-Right now the project works with simple OBJ files and uses a half-edge mesh structure to store connectivity. I also use Eigen for the math side and Polyscope to visualize the meshes and the results.
+i dived into computational geometry because i spent alot of time learning c++ and i also loved 3d math so i decided to make a project that combines both so i learned computational geometry main concepts  and decided to make this project to try to implement these concepts 
 
-## Description
+that is far near a production tool ofcourse .The goal was to understand and implement the fundamental algorithms of geometry processing from the ground up, and that goal was fully achieved.
 
-The project started as a way to understand how triangle meshes are represented and processed. Instead of only storing vertices and faces, I implemented a half-edge mesh so it is easier to move around the mesh, find neighboring vertices, detect boundary edges, and compute geometric values.
 
-The project also includes spatial data structures like a KD-tree and a BVH. These are useful for faster nearest-neighbor queries, radius searches, ray intersection, and closest-point queries.
+---
 
-## Implemented Features
+## Demo
 
-1. Loading triangle OBJ meshes.
-2. Basic triangle mesh storage with vertices and faces.
-3. Half-edge mesh construction.
-4. One-ring vertex neighbor queries.
-5. Face queries around a vertex.
-6. Boundary edge detection.
-7. Basic non-manifold edge and vertex detection.
-8. Face normal and vertex normal computation.
-9. Face area computation.
-10. Cotangent weight computation.
-11. Laplacian matrix construction.
-12. Mean curvature computation.
-13. Gaussian curvature computation.
-14. Laplacian smoothing.
-15. Taubin smoothing.
-16. Polyscope visualization for meshes and scalar quantities.
-17. KD-tree implementation for k-nearest-neighbor search.
-18. KD-tree radius search.
-19. KD-tree benchmark against brute force search.
-20. BVH implementation for triangle meshes.
-21. BVH closest-point queries.
-22. BVH ray intersection support.
-23. BVH benchmark against brute force closest-point search.
+| Broken Mesh | Repaired Mesh |
+|-------------|---------------|
+| ![Broken mesh with holes and flipped faces](images/broken_mesh.png) | ![Repaired mesh after pipeline](images/repaired_mesh.png) |
 
-## Features I Still Want To Implement
+**Side by side comparison (edges visible):**
 
-There are still features I want to add and improve. The project is not finished yet, and some parts are still more like experiments than final tools.
+![Before and after repair](images/side_by_side.png)
 
-1. Better OBJ loading, including support for more face formats.
-2. More reliable boundary loop detection.
-3. Better handling of non-manifold meshes.
-4. Mesh simplification.
-5. Mesh subdivision.
-6. Mesh parameterization.
-7. Curvature-based mesh analysis tools.
-8. More smoothing options and better comparison between them.
-9. Better visualization controls in Polyscope.
-10. More tests for the mesh operations.
-11. Cleaner benchmark output.
-12. A better way to load different mesh files from the program.
+**Interactive GUI with repair stats:**
+
+
+---
+
+## What it does
+
+The repair pipeline takes a broken mesh — the kind produced by AI 3D generators, mesh scanners, or bad CAD exports — and outputs a clean, printable mesh:
+
+```
+broken_mesh.obj → [merge duplicates → fix orientations → fill holes] → repaired_mesh.obj
+```
+
+Problems it detects and fixes:
+- **Holes** — missing faces leaving open boundaries
+- **Duplicate vertices** — two vertices at the same position causing connectivity splits
+- **Inconsistent face orientations** — flipped normals, inside-out meshes
+
+Problems it detects and reports:
+- **Non-manifold edges** — edges shared by more than 2 faces
+- **Non-manifold vertices** — bowtie configurations
+
+---
+
+## Architecture
+
+### — Half-Edge Mesh
+The core data structure. Every edge is represented as two directed half-edges, each storing pointers to its twin, next, face, and vertex. This enables O(1) adjacency traversal for all mesh operations.
+
+- `HalfEdge`, `HEVertex`, `HEFace` structs
+- One-ring neighbor traversal
+- Boundary loop detection
+- Manifold validation
+
+### — Discrete Differential Geometry
+Geometric quantities computed directly on the mesh:
+
+- Cotangent Laplacian (sparse matrix via Eigen)
+- Mean curvature via Laplace-Beltrami operator
+- Gaussian curvature via angle defect
+- Area-weighted vertex normals
+
+
+### — Spatial Data Structures
+Both structures built from scratch with benchmarks comparing against brute force:
+
+**KD-Tree**
+- k-nearest neighbor and radius search
+- Used in `mergeDuplicateVertices` for proximity queries
+
+**BVH (Bounding Volume Hierarchy)**
+- Surface area heuristic (SAH) splitting
+- Möller–Trumbore ray-triangle intersection
+- Closest point on mesh query
+
+**Benchmark results:**
+
+![KD-Tree benchmark](images/kdtree_benchmark.png)
+![BVH benchmark](images/bvh_benchmark.png)
+
+### — Mesh Processing Algorithms
+- Laplacian smoothing and Taubin smoothing (volume-preserving)
+- Edge flip, split, and collapse (with manifold validity checks)
+- Isotropic remeshing (Botsch-Kobbelt algorithm)
+
+### — Mesh Repair Pipeline
+- `mergeDuplicateVertices` — KD-tree radius search, epsilon from bounding box diagonal
+- `fixFaceOrientations` — BFS flood fill for local consistency + signed volume check for globally inside-out meshes
+- `fillAllHoles` — ear clipping triangulation with convexity and angle scoring
+
+---
 
 ## Build
 
-The project uses CMake and C++17. It also includes external dependencies for Eigen and Polyscope.
+**Dependencies:**
+- [Eigen](https://eigen.tuxfamily.org/) — linear algebra
+- [Polyscope](https://polyscope.run/) — visualization and GUI
+- CMake 3.10+, C++17, MSVC or GCC
 
-Basic build steps:
-
+**Steps:**
 ```bash
-cmake -S . -B build
+git clone https://github.com/Mo7amed-Adell/geometry-processing-cpp
+cd geometry-processing-cpp
+cmake -B build
 cmake --build build
 ```
 
-The main executable is `mesh_project`. There are also separate benchmark executables for the KD-tree and BVH.
+Run the main app:
+```bash
+./build/Debug/mesh_project.exe
+```
 
-## Running
 
-The main program currently loads `sphere_ico.obj` and shows the original, noisy, Laplacian-smoothed, and Taubin-smoothed versions in Polyscope.
 
-The BVH benchmark uses `bunny.obj` by default unless another OBJ file path is passed to it.
+Run benchmarks:
+```bash
+./build/Debug/benchmark_kdtree.exe bunny.obj
+./build/Debug/benchmark_bvh.exe bunny.obj
+```
 
-## Final Goal
+> The benchmarks use the Stanford Bunny mesh. Download `bun_zipper.ply` from the [Stanford 3D Scanning Repository](http://graphics.stanford.edu/data/3Dscanrep/), convert it to OBJ using MeshLab or Blender, and rename it `bunny.obj`. Place it in the same directory as the executable before running the benchmarks.
 
-At the end, I want this project to be a small mesh processing engine that can load meshes, analyze their geometry, edit or smooth them, and use acceleration structures to make geometric queries faster.
+---
+
+## Usage
+1.Place your OBJ files in the same directory as the executable
+2. Launch the app
+3. Enter the path to your OBJ file in the Load panel
+4. Click **Load**
+5. Click **Run Diagnosis** to see detected issues
+6. Click **Run Full Repair Pipeline** to repair
+7. Click **Export OBJ** to save the repaired mesh
+
+---
+
+

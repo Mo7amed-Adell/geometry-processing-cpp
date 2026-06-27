@@ -46,6 +46,7 @@ class BVH {
 public:
 	void build(const std::vector<std::array<int, 3>>& triangles, const std::vector<HEVertex>& vertices);
 	RayHit rayIntersect(const Eigen::Vector3d& origin, const Eigen::Vector3d& d);
+	int countRayIntersections(const Eigen::Vector3d& origin, const Eigen::Vector3d& d);
 	ClosestPointResult closestPoint(const Eigen::Vector3d& query);
 
 private:
@@ -58,6 +59,8 @@ private:
 	int buildRecursive(int start, int count, int depth);
 
 	void rayRecursive(int nodeIndex, const Eigen::Vector3d& origin, const Eigen::Vector3d& d, RayHit& hit);
+
+	void countRayRecursive(int nodeIndex, const Eigen::Vector3d& origin, const Eigen::Vector3d& d, int& count);
 
 	void closestPointRecursive(int nodeIndex, const Eigen::Vector3d& query, ClosestPointResult& result);
 

@@ -293,6 +293,13 @@ RayHit BVH::rayIntersect(const Eigen::Vector3d& origin, const Eigen::Vector3d& d
 	return h;
 }
 
+int BVH::countRayIntersections(const Eigen::Vector3d& origin, const Eigen::Vector3d& d)
+{
+	int count = 0;
+	countRayRecursive(root_, origin, d, count);
+	return count;
+}
+
 ClosestPointResult BVH::closestPoint(const Eigen::Vector3d& query)
 {
 	ClosestPointResult result;
@@ -462,6 +469,34 @@ void BVH::rayRecursive(int nodeIndex, const Eigen::Vector3d& origin, const Eigen
 		rayRecursive(node.right, origin, d, hit);
 	}
 
+}
+
+void BVH::countRayRecursive(int nodeIndex, const Eigen::Vector3d& origin, const Eigen::Vector3d& d, int& count)
+{
+	const BVHNode& node = nodes_[nodeIndex];
+	if (!intersectAABB(node.Bbox, origin, d))
+		return;
+	bool isLeaf = (node.left == -1 && node.right == -1);
+	if (isLeaf)
+	{
+		int start = node.triStart;
+		int end = start + node.triCount;
+		for (int i = start; i < end; i++)
+		{
+			int triId = triangles_[i];
+			double t;
+			if (intersectTriangle(triId, origin, d, t))
+			{
+				if (t > 1e-4) // skip self-hits
+					count++;
+			}
+		}
+		return;
+	}
+	if (node.left != -1)
+		countRayRecursive(node.left, origin, d, count);
+	if (node.right != -1)
+		countRayRecursive(node.right, origin, d, count);
 }
 
 void BVH::closestPointRecursive(int nodeIndex, const Eigen::Vector3d& query, ClosestPointResult& result)

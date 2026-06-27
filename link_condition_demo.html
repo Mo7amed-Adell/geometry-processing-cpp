@@ -1,0 +1,219 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Link Condition — Edge Collapse Demo</title>
+<style>
+  body { font-family: 'Segoe UI', sans-serif; background: #1e1e2e; color: #e3e3ee; margin: 0; padding: 24px 32px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: #9a9ab5; margin: 0 0 20px; font-size: 14px; }
+  .row { display: flex; gap: 24px; flex-wrap: wrap; }
+  .card { background: #28283c; border-radius: 12px; padding: 16px 20px; flex: 1; min-width: 420px; }
+  .card h2 { font-size: 16px; margin: 0 0 2px; }
+  .card h2 .ok { color: #4ade80; } .card h2 .bad { color: #f87171; }
+  .status { font-size: 13px; color: #b8b8d0; min-height: 38px; margin: 6px 0; }
+  svg { width: 100%; height: auto; display: block; }
+  button { background: #4f6ef7; color: #fff; border: 0; border-radius: 6px; padding: 8px 18px; font-size: 14px; cursor: pointer; margin-right: 8px; }
+  button.secondary { background: #3a3a55; }
+  button:hover { filter: brightness(1.15); }
+  .legend { font-size: 12px; color: #9a9ab5; margin-top: 8px; }
+  .legend span { display: inline-block; margin-right: 14px; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<h1>The Link Condition for Edge Collapse</h1>
+<p class="sub">Collapsing edge A&ndash;B merges both endpoints into one vertex M. Press <b>Collapse</b> and watch what happens to the edges that A and B share.</p>
+
+<div class="row">
+  <div class="card">
+    <h2>Legal collapse <span class="ok">&#10003;</span> &mdash; A and B share exactly 2 neighbors {C, D}</h2>
+    <div class="status" id="status-good">Shared neighbors of A and B: {C, D} = 2 &rarr; link condition holds.</div>
+    <svg id="svg-good" viewBox="0 0 420 340"></svg>
+    <button onclick="play('good')">Collapse</button>
+    <button class="secondary" onclick="reset('good')">Reset</button>
+    <div class="legend">
+      <span><span class="swatch" style="background:#4f6ef755"></span>dying faces (the edge's own 2 triangles &mdash; this is fine)</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Illegal collapse <span class="bad">&#10007;</span> &mdash; A and B share a 3rd neighbor E</h2>
+    <div class="status" id="status-bad">Shared neighbors of A and B: {C, D, E} = 3 &rarr; link condition fails.</div>
+    <svg id="svg-bad" viewBox="0 0 420 380"></svg>
+    <button onclick="play('bad')">Collapse</button>
+    <button class="secondary" onclick="reset('bad')">Reset</button>
+    <div class="legend">
+      <span><span class="swatch" style="background:#f87171"></span>duplicate edges M&ndash;D, M&ndash;E (twin is ambiguous)</span>
+      <span><span class="swatch" style="background:#fb923c66"></span>two faces glued back-to-back ("fin")</span>
+    </div>
+  </div>
+</div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+
+const scenes = {
+  good: {
+    svgId: 'svg-good',
+    verts: { C:[210,45], A:[80,170], B:[340,170], D:[210,295] },
+    collapse: ['A','B'],
+    faces: [
+      { v:['A','B','C'], fill:'#4f6ef7', dies:true },
+      { v:['A','D','B'], fill:'#4f6ef7', dies:true },
+    ],
+    edges: [
+      { v:['A','C'] }, { v:['C','B'] }, { v:['A','D'] }, { v:['D','B'] },
+      { v:['A','B'], dies:true },
+    ],
+    doneMsg: 'Triangles ABC and ADB degenerate and are deleted. Edges A\u2013C / B\u2013C merge into ONE M\u2013C (the dying triangle absorbed the duplicate). Result: still manifold.',
+  },
+  bad: {
+    svgId: 'svg-bad',
+    verts: { C:[210,40], A:[80,155], B:[340,155], D:[210,235], E:[210,340] },
+    collapse: ['A','B'],
+    faces: [
+      { v:['A','B','C'], fill:'#4f6ef7', dies:true },
+      { v:['A','D','B'], fill:'#4f6ef7', dies:true },
+      { v:['A','D','E'], fill:'#fb923c', dupOff:  1 },
+      { v:['D','B','E'], fill:'#fb923c', dupOff: -1 },
+    ],
+    edges: [
+      { v:['A','C'] }, { v:['C','B'] },
+      { v:['A','D'], dup:  1 }, { v:['D','B'], dup: -1 },
+      { v:['A','E'], dup:  1 }, { v:['E','B'], dup: -1 },
+      { v:['D','E'] },
+      { v:['A','B'], dies:true },
+    ],
+    doneMsg: 'A\u2013D and B\u2013D both became M\u2013D: the edge now exists TWICE (red), so a half-edge M\u2192D has two candidate twins. Triangles ADE and DBE became the same triangle MDE, glued back-to-back. Non-manifold.',
+  },
+};
+
+function lerp(a, b, t) { return [ a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t ]; }
+
+function build(scene) {
+  const svg = document.getElementById(scene.svgId);
+  svg.innerHTML = '';
+  scene.elems = { faces: [], edges: [], verts: {}, labels: {} };
+
+  for (const f of scene.faces) {
+    const p = document.createElementNS(NS, 'polygon');
+    p.setAttribute('fill', f.fill + '55');
+    p.setAttribute('stroke', 'none');
+    svg.appendChild(p);
+    scene.elems.faces.push(p);
+  }
+  for (const e of scene.edges) {
+    const l = document.createElementNS(NS, 'line');
+    l.setAttribute('stroke', '#c8c8e0');
+    l.setAttribute('stroke-width', '2.5');
+    svg.appendChild(l);
+    scene.elems.edges.push(l);
+  }
+  for (const name in scene.verts) {
+    const c = document.createElementNS(NS, 'circle');
+    c.setAttribute('r', 7);
+    c.setAttribute('fill', (name==='A'||name==='B') ? '#facc15' : '#e3e3ee');
+    svg.appendChild(c);
+    scene.elems.verts[name] = c;
+    const t = document.createElementNS(NS, 'text');
+    t.setAttribute('fill', '#fff'); t.setAttribute('font-size', '15');
+    t.setAttribute('font-weight', 'bold');
+    t.textContent = name;
+    svg.appendChild(t);
+    scene.elems.labels[name] = t;
+  }
+  const m = document.createElementNS(NS, 'text');
+  m.setAttribute('fill', '#facc15'); m.setAttribute('font-size', '15');
+  m.setAttribute('font-weight', 'bold'); m.setAttribute('opacity', 0);
+  m.textContent = 'M';
+  svg.appendChild(m);
+  scene.elems.mLabel = m;
+
+  scene.t = 0;
+  render(scene);
+}
+
+function pos(scene, name, t) {
+  const [a, b] = scene.collapse;
+  const M = lerp(scene.verts[a], scene.verts[b], 0.5);
+  if (name === a || name === b) return lerp(scene.verts[name], M, t);
+  return scene.verts[name];
+}
+
+function render(scene) {
+  const t = scene.t;
+  const [a, b] = scene.collapse;
+  const M = lerp(scene.verts[a], scene.verts[b], 0.5);
+
+  scene.faces.forEach((f, i) => {
+    const pts = f.v.map(n => {
+      let p = pos(scene, n, t);
+      if (f.dupOff) p = [ p[0] + f.dupOff * 5 * t, p[1] ];
+      return p;
+    });
+    const el = scene.elems.faces[i];
+    el.setAttribute('points', pts.map(p => p.join(',')).join(' '));
+    el.setAttribute('fill', f.fill + (f.dies ? Math.round(0x55 * (1-t)).toString(16).padStart(2,'0') : '55'));
+  });
+
+  scene.edges.forEach((e, i) => {
+    let p1 = pos(scene, e.v[0], t);
+    let p2 = pos(scene, e.v[1], t);
+    if (e.dup) {
+      const dx = p2[0]-p1[0], dy = p2[1]-p1[1];
+      const len = Math.hypot(dx, dy) || 1;
+      const ox = -dy/len * e.dup * 5 * t, oy = dx/len * e.dup * 5 * t;
+      p1 = [p1[0]+ox, p1[1]+oy]; p2 = [p2[0]+ox, p2[1]+oy];
+    }
+    const el = scene.elems.edges[i];
+    el.setAttribute('x1', p1[0]); el.setAttribute('y1', p1[1]);
+    el.setAttribute('x2', p2[0]); el.setAttribute('y2', p2[1]);
+    if (e.dies) el.setAttribute('opacity', 1 - t);
+    if (e.dup) {
+      el.setAttribute('stroke', t > 0.5 ? '#f87171' : '#c8c8e0');
+      el.setAttribute('stroke-width', t > 0.5 ? 3.5 : 2.5);
+    }
+  });
+
+  for (const name in scene.verts) {
+    const p = pos(scene, name, t);
+    const c = scene.elems.verts[name];
+    c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]);
+    const lab = scene.elems.labels[name];
+    lab.setAttribute('x', p[0] + 11); lab.setAttribute('y', p[1] + 5);
+    if (name === a || name === b) lab.setAttribute('opacity', 1 - t);
+  }
+  scene.elems.mLabel.setAttribute('x', M[0] + 11);
+  scene.elems.mLabel.setAttribute('y', M[1] + 5);
+  scene.elems.mLabel.setAttribute('opacity', t);
+}
+
+function play(key) {
+  const scene = scenes[key];
+  const start = performance.now(), dur = 1400;
+  function step(now) {
+    let t = Math.min((now - start) / dur, 1);
+    scene.t = t < 0.5 ? 2*t*t : 1 - Math.pow(-2*t+2, 2)/2;  // ease in-out
+    render(scene);
+    if (t < 1) requestAnimationFrame(step);
+    else document.getElementById('status-' + key).textContent = scene.doneMsg;
+  }
+  requestAnimationFrame(step);
+}
+
+function reset(key) {
+  const scene = scenes[key];
+  scene.t = 0;
+  render(scene);
+  document.getElementById('status-' + key).textContent =
+    key === 'good'
+      ? 'Shared neighbors of A and B: {C, D} = 2 \u2192 link condition holds.'
+      : 'Shared neighbors of A and B: {C, D, E} = 3 \u2192 link condition fails.';
+}
+
+build(scenes.good);
+build(scenes.bad);
+</script>
+</body>
+</html>
